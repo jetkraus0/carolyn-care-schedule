@@ -76,6 +76,29 @@
     .cal-num{font-size:1.05rem;font-weight:800;line-height:1;}
     .cal-sub{font-size:.62rem;font-weight:700;line-height:1;}
     .cal-month{position:absolute;top:3px;left:5px;font-size:.58rem;font-weight:800;opacity:.75;}
+    .cal-changed{box-shadow:inset 0 0 0 3px #dc2626;}
+    .cal-chg-dot{position:absolute;top:3px;right:5px;font-size:.62rem;font-weight:800;color:#dc2626;}
+
+    /* ── Approved period + track changes ── */
+    .approve-card{border:2px solid transparent;}
+    .approve-card.approved{border-color:#bbf7d0;}
+    .approve-status{font-size:1.05rem;font-weight:800;color:var(--green-fg);margin-bottom:4px;}
+    .approve-count{font-size:.95rem;font-weight:800;color:#dc2626;margin:8px 0 4px;}
+    .approve-count.none{color:var(--muted);font-weight:600;}
+    .approve-toggle{display:flex;align-items:center;gap:10px;font-size:.95rem;font-weight:700;margin:10px 0;cursor:pointer;}
+    .approve-toggle input{width:22px;height:22px;accent-color:#dc2626;}
+    .approve-list{list-style:none;margin:6px 0 4px;padding:0;}
+    .approve-list li{font-size:.85rem;color:#b91c1c;padding:6px 0;border-top:1px solid #fee2e2;line-height:1.4;}
+    .approve-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+    .approve-btns .btn{flex:1;min-width:150px;}
+    .btn-approve{background:var(--green-fg);}
+    .shift-row.shift-changed{outline:2.5px solid #dc2626;outline-offset:-1px;}
+    .shift-changed .shift-select{border-color:#dc2626;color:#b91c1c;}
+    .chg-note{font-size:.8rem;font-weight:700;color:#b91c1c;margin-top:7px;}
+    .chg-note s{font-weight:600;opacity:.85;}
+    .chg-removed{border:2px dashed #dc2626;border-radius:13px;padding:9px 13px;margin-bottom:9px;color:#b91c1c;font-size:.85rem;font-weight:700;background:#fff5f5;}
+    .chg-removed s{font-weight:600;}
+    .chg-day{font-size:.8rem;font-weight:800;color:#b91c1c;margin:-4px 0 8px;}
     .cal-detail-label{font-size:.8rem;color:var(--muted);font-weight:600;margin:2px 2px 8px;text-align:center;}
 
     /* ── Status banner ── */
@@ -318,7 +341,9 @@
       <button class="view-btn" id="viewBtn-calendar" onclick="setScheduleView('calendar')">📅 Calendar</button>
     </div>
 
-    <div id="summaryBar" style="margin-top:14px;"></div>
+    <div id="approvalCard" style="margin-top:14px;"></div>
+
+    <div id="summaryBar"></div>
 
     <div class="card">
       <div class="card-title">📝 Notes</div>
@@ -667,6 +692,7 @@ function normalizeState(s) {
         if (!pl.pattern)      pl.pattern      = deepClone(pk === 'a' ? DEFAULT_PATTERN : BOB_PATTERN);
         if (!pl.assignments)  pl.assignments  = {};
         if (!pl.dayOverrides) pl.dayOverrides = {};
+        if (!pl.approvals || typeof pl.approvals !== 'object') pl.approvals = {};
         if (pl.standard && !(typeof pl.standard.start === 'string' && pl.standard.slots && typeof pl.standard.slots === 'object')) delete pl.standard;
         // Days filled before fill-once tracking existed count as filled,
         // so revisiting them never re-adds a name Mom took off.
@@ -731,6 +757,7 @@ function normalizeState(s) {
       if (!Array.isArray(s.careFields))       s.careFields  = deepClone(DEFAULT_CARE_FIELDS);
       s.careFields.forEach(f => { if (f.type === 'choice' && !Array.isArray(f.options)) f.options = []; });
       if (!s.careLog)                         s.careLog     = {};
+      if (typeof s.showChanges !== 'boolean') s.showChanges = true;
       if (s.sync && !(typeof s.sync.u === 'string' && typeof s.sync.c === 'string')) delete s.sync;
       if (s.viewLink && typeof s.viewLink.c !== 'string') delete s.viewLink;
       return s;
@@ -894,6 +921,141 @@ function renderStandardCard() {
       ? `New two-week periods start as a copy of your standard (saved from <b>${fmt(std.start)} – ${fmt(addDaysToKey(std.start, 13))}</b>). Change any day afterward as needed.`
       : `Fill in these two weeks the way they normally go, then save them as your standard. Every new two-week period will start as a copy, and you change single days as needed.`}</div>
     <button class="btn btn-outline btn-block" onclick="confirmSaveStandard()">⭐ Save these two weeks as my standard</button>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Approved / released pay period + track changes
+// Approving saves a copy of the period's shifts (who + time). Anything
+// different from that copy afterward is a "change" and shows in red
+// while Show changes is on. Keyed by the period's start date.
+// ═══════════════════════════════════════════════════════════════════
+
+function approvalFor() {
+  const ap = (plan().approvals || {})[state.startDate];
+  return ap && ap.days ? ap : null;
+}
+function showingChanges() { return state.showChanges !== false && !!approvalFor(); }
+
+function snapshotPeriod() {
+  const days = {};
+  DAYS.forEach(day => {
+    const m = {};
+    careShiftsFor(day).forEach(s => {
+      m[s.id] = { i: s.icon || '', l: s.label || '', t: s.time || '', a: getAssigned(day.dateKey, s.id) };
+    });
+    days[day.dateKey] = m;
+  });
+  return days;
+}
+
+// What changed on one day since approval: byId for shifts still showing,
+// removed for approved shifts no longer on the day.
+function dayChanges(day) {
+  const ap = approvalFor();
+  if (!ap) return { byId:{}, removed:[], count:0 };
+  const old = ap.days[day.dateKey] || {};
+  const cur = careShiftsFor(day);
+  const byId = {};
+  cur.forEach(s => {
+    const o = old[s.id];
+    const who = getAssigned(day.dateKey, s.id);
+    if (!o) { byId[s.id] = { added:true }; return; }
+    const c = {};
+    if ((o.a || '') !== who) c.who = o.a || '';
+    if ((o.t || '') !== (s.time || '')) c.time = o.t || '';
+    if (Object.keys(c).length) byId[s.id] = c;
+  });
+  const curIds = new Set(cur.map(s => s.id));
+  const removed = Object.keys(old).filter(id => !curIds.has(id)).map(id => ({ id, ...old[id] }));
+  return { byId, removed, count: Object.keys(byId).length + removed.length };
+}
+
+function changeLines() {
+  const lines = [];
+  DAYS.forEach(day => {
+    const ch = dayChanges(day);
+    if (!ch.count) return;
+    const when = day.dateShort;
+    careShiftsFor(day).forEach(s => {
+      const c = ch.byId[s.id];
+      if (!c) return;
+      const who = getAssigned(day.dateKey, s.id) || 'open';
+      const name = `${s.label}${s.time ? ` (${s.time})` : ''}`;
+      if (c.added) { lines.push(`${when} · ${name}: added — ${who}`); return; }
+      const parts = [];
+      if ('who' in c)  parts.push(`${c.who || 'open'} → ${who}`);
+      if ('time' in c) parts.push(`time was ${c.time || '—'}`);
+      lines.push(`${when} · ${name}: ${parts.join(', ')}`);
+    });
+    ch.removed.forEach(r => lines.push(`${when} · ${r.l}${r.t ? ` (${r.t})` : ''}: removed${r.a ? ` (was ${r.a})` : ''}`));
+  });
+  return lines;
+}
+
+function approvePeriod() {
+  const again = !!approvalFor();
+  if (again && !confirm('Approve the schedule as it is now? The red changes become part of the approved version and stop showing in red.')) return;
+  if (!plan().approvals) plan().approvals = {};
+  plan().approvals[state.startDate] = { at: Date.now(), days: snapshotPeriod() };
+  state.showChanges = true;
+  save();
+  renderSchedule();
+  renderText();
+  showToast(again ? 'Approved again ✓' : 'Approved & released ✓');
+}
+
+function unapprovePeriod() {
+  if (!confirm('Undo the approval for these two weeks? Changes will stop being tracked until you approve again.')) return;
+  delete plan().approvals[state.startDate];
+  save();
+  renderSchedule();
+  renderText();
+}
+
+function setShowChanges(on) {
+  state.showChanges = !!on;
+  save();
+  renderSchedule();
+}
+
+function copyChangeList() {
+  const lines = changeLines();
+  if (!lines.length) return;
+  const txt = [`Schedule changes — ${periodLabel()}`, '', ...lines].join('\n');
+  copyString(txt, 'approveConfirm', '✓ Copied — paste it in a text');
+}
+
+function renderApprovalCard() {
+  const el = document.getElementById('approvalCard');
+  if (!el) return;
+  const ap = approvalFor();
+  if (!ap) {
+    el.innerHTML = `
+      <div class="card approve-card">
+        <div class="card-title">✅ Approve this pay period</div>
+        <div class="card-help">When these two weeks are set, approve and release them. Anything changed after that shows in <b style="color:#b91c1c;">red</b>, so you can see what's different from what you sent out.</div>
+        <button class="btn btn-approve btn-block" onclick="approvePeriod()">✅ Approve &amp; release these two weeks</button>
+      </div>`;
+    return;
+  }
+  const when = new Date(ap.at).toLocaleString('en-US', { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+  const lines = changeLines();
+  const n = lines.length;
+  const on = state.showChanges !== false;
+  el.innerHTML = `
+    <div class="card approve-card approved">
+      <div class="approve-status">✅ Approved &amp; released</div>
+      <div class="card-help" style="margin-bottom:0;">Approved ${esc(when)}. Changes after that are tracked.</div>
+      <div class="approve-count ${n ? '' : 'none'}">${n ? `✎ ${n} change${n === 1 ? '' : 's'} since approval` : 'No changes since approval'}</div>
+      ${n && on ? `<ul class="approve-list">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+      <label class="approve-toggle"><input type="checkbox" ${on ? 'checked' : ''} onchange="setShowChanges(this.checked)" /> Track changes — show them in red</label>
+      <div class="approve-btns">
+        ${n ? `<button class="btn btn-sm btn-outline" onclick="copyChangeList()">📋 Copy list of changes</button>` : ''}
+        ${n ? `<button class="btn btn-sm btn-approve" onclick="approvePeriod()">✅ Approve again with changes</button>` : ''}
+        <button class="btn btn-sm btn-outline" onclick="unapprovePeriod()">Undo approval</button>
+      </div>
+      <div class="copy-confirm" id="approveConfirm"></div>
+    </div>`;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1364,6 +1526,7 @@ function selectDay(i) {
 function renderSchedule() {
   updateViewButtons();
   renderStandardCard();
+  renderApprovalCard();
   if (state.scheduleView === 'calendar') {
     renderCalendar();
     updateSummary();
@@ -1392,8 +1555,9 @@ function renderCalendar() {
     const monthTag = (i === 0 || num === 1)
       ? `<span class="cal-month">${d.toLocaleDateString('en-US',{month:'short'})}</span>` : '';
     const sub = open > 0 ? `${open} open` : (conf > 0 ? '⚠ away' : '✓');
-    return `<button class="cal-cell ${cls} ${i === selectedDayIdx ? 'cal-selected' : ''}" onclick="selectDay(${i})" title="${day.date}">
-      ${monthTag}<span class="cal-num">${num}</span><span class="cal-sub">${sub}</span></button>`;
+    const chg = showingChanges() && dayChanges(day).count > 0;
+    return `<button class="cal-cell ${cls} ${chg ? 'cal-changed' : ''} ${i === selectedDayIdx ? 'cal-selected' : ''}" onclick="selectDay(${i})" title="${day.date}${chg ? ' — changed since approval' : ''}">
+      ${monthTag}${chg ? '<span class="cal-chg-dot">✎</span>' : ''}<span class="cal-num">${num}</span><span class="cal-sub">${sub}</span></button>`;
   }).join('');
   const trail = (7 - ((lead + DAYS.length) % 7)) % 7;
   const blanksTrail = blank.repeat(trail);
@@ -1421,20 +1585,26 @@ function renderDay(day, i) {
 
 function renderShifts(day, dayIdx) {
   const shifts = getShiftsForDay(day);
-  const rows   = shifts.map(s => renderShiftRow(day, s, dayIdx)).join('');
+  const ch     = showingChanges() ? dayChanges(day) : null;
+  const rows   = shifts.map(s => renderShiftRow(day, s, dayIdx, ch)).join('');
+  const hiddenIds = new Set(shifts.filter(s => s._hidden || s._hiddenByPattern).map(s => s.id));
+  const removed = ch ? ch.removed.filter(r => !hiddenIds.has(r.id)).map(r => `
+    <div class="chg-removed">✎ Removed since approval: <s>${esc(r.i)} ${esc(r.l)}${r.t ? ' · ' + esc(r.t) : ''}${r.a ? ' · ' + esc(r.a) : ''}</s></div>`).join('') : '';
+  const dayNote = ch && ch.count ? `<div class="chg-day">✎ ${ch.count} change${ch.count === 1 ? '' : 's'} on this day since approval</div>` : '';
   const addBtn = `
     <div class="add-custom-shift">
       <button class="btn-ghost" onclick="toggleAddShiftForm(this,'${day.dateKey}')">＋ Add a one-time shift to this day</button>
     </div>`;
-  return rows + addBtn;
+  return dayNote + rows + removed + addBtn;
 }
 
-function renderShiftRow(day, shift, dayIdx) {
+function renderShiftRow(day, shift, dayIdx, ch) {
   if (shift._hidden) {
+    const gone = ch && ch.removed.find(r => r.id === shift.id);
     return `
-      <div class="shift-hidden-row">
+      <div class="shift-hidden-row ${gone ? 'chg-removed' : ''}" ${gone ? 'style="opacity:1;"' : ''}>
         <span style="font-size:1rem;">${shift.icon}</span>
-        <span class="shift-hidden-label">${esc(shift.label)} — hidden for this day only</span>
+        <span class="shift-hidden-label" ${gone ? 'style="color:#b91c1c;font-weight:700;"' : ''}>${esc(shift.label)} — hidden for this day only${gone ? ` · ✎ removed since approval${gone.a ? ` (was ${esc(gone.a)})` : ''}` : ''}</span>
         <button class="shift-restore-btn" onclick="restoreShift('${day.dateKey}','${shift.id}')">Put back</button>
       </div>`;
   }
@@ -1463,8 +1633,20 @@ function renderShiftRow(day, shift, dayIdx) {
   const timeFlag = shift._timeOverridden
     ? ` <span class="shift-time-flag" title="Changed just for this day">✎</span>` : '';
 
+  const c = ch && ch.byId[shift.id];
+  let chgNote = '';
+  if (c) {
+    if (c.added) chgNote = '✎ Added since approval';
+    else {
+      const parts = [];
+      if ('who' in c)  parts.push(`was <s>${esc(c.who || 'open')}</s>`);
+      if ('time' in c) parts.push(`time was <s>${esc(c.time || '—')}</s>`);
+      chgNote = '✎ Changed since approval — ' + parts.join(', ');
+    }
+  }
+
   return `
-    <div class="shift-row ${cls}">
+    <div class="shift-row ${cls} ${c ? 'shift-changed' : ''}">
       <div class="shift-top">
         <span class="shift-icon">${shift.icon}</span>
         <span class="shift-time-wrap" id="stWrap-${day.dateKey}-${shift.id}">
@@ -1477,6 +1659,7 @@ function renderShiftRow(day, shift, dayIdx) {
       </div>
       <select class="shift-select" onchange="assign('${day.dateKey}','${shift.id}',this.value)">${opts}</select>
       ${conflict ? `<div class="conflict-note">⚠ ${esc(assigned)} is marked away this day — please pick someone else.</div>` : ''}
+      ${chgNote ? `<div class="chg-note">${chgNote}</div>` : ''}
     </div>`;
 }
 
@@ -1536,6 +1719,7 @@ function refreshDayUI(dayIdx) {
   if (el) el.innerHTML = renderShifts(day, dayIdx);
   const badge = document.getElementById(`badge-${dayIdx}`);
   if (badge) { badge.className = `badge ${badgeClass(dayIdx)}`; badge.textContent = badgeText(dayIdx); }
+  renderApprovalCard();
 }
 
 // ═══════════════════════════════════════════════════════════════════
