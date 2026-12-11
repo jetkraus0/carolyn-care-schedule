@@ -244,6 +244,46 @@
     .hours-pay{display:block;font-size:.85rem;font-weight:800;color:var(--green-fg);text-align:right;}
     .hours-norate{font-size:.78rem;color:var(--muted);margin-top:8px;font-style:italic;}
 
+    /* ── Expenses paid back + year-end report (Hours tab) ── */
+    .exp-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--gray-bg);}
+    .exp-main{flex:1;min-width:0;}
+    .exp-what{font-weight:700;font-size:.95rem;overflow-wrap:anywhere;}
+    .exp-meta{font-size:.8rem;color:var(--muted);font-weight:600;margin-top:1px;}
+    .exp-amt{font-weight:800;color:var(--green-fg);white-space:nowrap;}
+    .exp-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+    .exp-form select,.exp-form input{width:100%;border:1.5px solid var(--border);border-radius:10px;padding:10px;background:white;color:var(--text);min-height:46px;}
+    .exp-wide{grid-column:1 / -1;}
+    .exp-amt-wrap{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--muted);}
+    .exp-msg{text-align:center;font-size:.88rem;font-weight:700;margin-top:8px;min-height:20px;}
+    .exp-msg.bad{color:var(--red-fg);}
+    .exp-msg.ok{color:var(--green-fg);}
+    .report-range{font-size:.95rem;font-weight:800;color:var(--blue-dark);margin:12px 0 2px;}
+    .report-q{font-size:.78rem;color:var(--muted);padding:3px 0 0 10px;}
+    .report-label{font-size:.9rem;font-weight:700;margin-top:16px;}
+    .report-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+    .report-btns .btn{flex:1;min-width:150px;}
+
+    /* Printed year-end statements: only #printReport prints while it's in use */
+    #printReport{display:none;}
+    @media print {
+      body.printing{background:white;}
+      body.printing > *:not(#printReport){display:none !important;}
+      body.printing #printReport{display:block;}
+    }
+    @page{margin:0.5in;}
+    .pr-page{color:#000;font-size:10.5pt;line-height:1.3;break-after:page;page-break-after:always;}
+    .pr-page:last-child{break-after:auto;page-break-after:auto;}
+    .pr-page h1{font-size:15pt;margin-bottom:2pt;}
+    .pr-page h2{font-size:12pt;margin:10pt 0 3pt;}
+    .pr-sub{font-size:9.5pt;color:#333;}
+    .pr-page table{width:100%;border-collapse:collapse;margin-top:2pt;}
+    .pr-page th,.pr-page td{border-bottom:1px solid #bbb;padding:2pt 6pt;text-align:left;font-size:9.5pt;}
+    .pr-page th{font-size:9pt;text-transform:uppercase;letter-spacing:.03em;color:#333;}
+    .pr-page .num{text-align:right;white-space:nowrap;}
+    .pr-page tr.pr-q td{font-weight:700;background:#f2f2f2;}
+    .pr-page tr.pr-tot td{font-weight:800;border-top:1.5px solid #000;border-bottom:none;}
+    .pr-note{font-size:8.5pt;color:#444;margin-top:14pt;line-height:1.45;}
+
     /* ── Pay rates (Set-Up) ── */
     .rate-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--gray-bg);}
     .rate-row:last-of-type{border-bottom:none;}
@@ -430,6 +470,20 @@
     </div>
 
     <div class="card">
+      <div class="card-title">🧾 Expenses paid back</div>
+      <div class="card-help">Money a caregiver spent for Carolyn that you paid back — groceries, supplies, mileage, parking. It's kept separate from their pay, because paid-back expenses usually aren't counted as wages. Every expense goes into the year-end report below.</div>
+      <div id="expenseList"></div>
+      <div class="exp-form">
+        <select id="expName" class="exp-wide" aria-label="Who spent it"><option value="">— who spent it —</option></select>
+        <input type="date" id="expDate" aria-label="Date" />
+        <span class="exp-amt-wrap">$<input type="number" id="expAmount" step="0.01" min="0" inputmode="decimal" placeholder="0.00" aria-label="Amount" /></span>
+        <input type="text" id="expNote" class="exp-wide" placeholder="What for? (e.g. groceries, 24 miles)" aria-label="What for" />
+        <button class="btn exp-wide" onclick="addExpense()">Add expense</button>
+      </div>
+      <div class="exp-msg" id="expMsg"></div>
+    </div>
+
+    <div class="card">
       <div class="card-title">📄 Hours summary</div>
       <div class="card-help">Copy this for your records or for whoever handles the pay.</div>
       <div class="text-output" id="textOutHours"></div>
@@ -438,6 +492,23 @@
       <button class="copy-btn" style="background:var(--blue);margin-top:6px;" onclick="shareHoursLink()">🔗&nbsp; Copy link that shows these costs</button>
       <div class="copy-confirm" id="shareConfirm"></div>
       <div class="card-help" style="margin:8px 0 0;">The link opens a read-only page with these hours and costs — send it by text or email. It shows the numbers as they are right now; changes after sharing need a new link.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">📊 Year-end report for taxes</div>
+      <div class="card-help">Each caregiver's hours, pay and paid-back expenses for the whole year — for whoever does your taxes, and for each caregiver's own records. This year counts up through today.</div>
+      <select id="reportYear" class="msg-select" onchange="setReportYear(this.value)" aria-label="Year"></select>
+      <div id="reportBody"></div>
+      <div class="report-label"><label for="reportWho">Copy, print or download the report for:</label></div>
+      <select id="reportWho" class="msg-select" onchange="setReportWho(this.value)"></select>
+      <div class="text-output" id="textOutReport"></div>
+      <button class="copy-btn" onclick="copyString(document.getElementById('textOutReport').textContent,'copyConfirmReport','✓ Copied — paste it into an email or a note.')">📋&nbsp; Copy report</button>
+      <div class="copy-confirm" id="copyConfirmReport"></div>
+      <div class="report-btns">
+        <button class="btn btn-sm btn-outline" onclick="printYearReport()">🖨 Print or save as PDF</button>
+        <button class="btn btn-sm btn-outline" onclick="downloadYearCsv()">⬇ Spreadsheet of every shift</button>
+      </div>
+      <div class="copy-confirm" id="reportFileConfirm"></div>
     </div>
   </section>
 
@@ -488,7 +559,7 @@
 
     <div class="card">
       <div class="card-title">↺ Start this schedule over</div>
-      <div class="card-help">Clears every shift in the current two weeks and fills them back in from your standard two weeks (Schedule page). Use this if things got messy.
+      <div class="card-help">Clears the shifts from today on in the current two weeks and fills them back in from your standard two weeks (Schedule page). Use this if things got messy. Days already past are never changed — they're the record of who worked.
       </div>
       <button class="btn btn-outline btn-block" onclick="confirmResetToPattern()">Re-fill from my standard two weeks</button>
     </div>
@@ -529,6 +600,7 @@
 </nav>
 
 <div id="toast">Saved ✓</div>
+<div id="printReport"></div>
 
 <script>
 // ═══════════════════════════════════════════════════════════════════
@@ -643,7 +715,9 @@ function loadState() {
     scheduleView: 'list',
     hoursAdj    : {},
     rates       : {},
+    expenses    : [],
     careFields  : deepClone(DEFAULT_CARE_FIELDS),
+    retiredCareFields: [],
     careLog     : {},
     activePlan  : 'a',
     plans: {
@@ -693,6 +767,9 @@ function normalizeState(s) {
         if (!pl.assignments)  pl.assignments  = {};
         if (!pl.dayOverrides) pl.dayOverrides = {};
         if (!pl.approvals || typeof pl.approvals !== 'object') pl.approvals = {};
+        // Past days whose shifts are kept as they were (see keepPastAsIs)
+        if (!pl.locked || typeof pl.locked !== 'object') pl.locked = {};
+        for (const k in pl.locked) if (!Array.isArray(pl.locked[k])) delete pl.locked[k];
         if (pl.standard && !(typeof pl.standard.start === 'string' && pl.standard.slots && typeof pl.standard.slots === 'object')) delete pl.standard;
         // Days filled before fill-once tracking existed count as filled,
         // so revisiting them never re-adds a name Mom took off.
@@ -754,8 +831,19 @@ function normalizeState(s) {
       if (s.scheduleView !== 'calendar')      s.scheduleView = 'list';
       if (!s.hoursAdj)                        s.hoursAdj    = {};
       if (!s.rates)                           s.rates       = {};
+      // Expenses paid back: [{ id, name, date:'YYYY-MM-DD', amount, note }]
+      if (!Array.isArray(s.expenses))         s.expenses    = [];
+      s.expenses = s.expenses.filter(e => e && typeof e.name === 'string' && e.name &&
+        /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number(e.amount) > 0);
+      s.expenses.forEach(e => {
+        e.amount = Number(e.amount);
+        if (typeof e.note !== 'string') e.note = '';
+        if (typeof e.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(e.id)) e.id = newExpenseId();
+      });
       if (!Array.isArray(s.careFields))       s.careFields  = deepClone(DEFAULT_CARE_FIELDS);
-      s.careFields.forEach(f => { if (f.type === 'choice' && !Array.isArray(f.options)) f.options = []; });
+      // Checks taken off the checklist — kept so their recorded answers still show
+      if (!Array.isArray(s.retiredCareFields)) s.retiredCareFields = [];
+      s.careFields.concat(s.retiredCareFields).forEach(f => { if (f.type === 'choice' && !Array.isArray(f.options)) f.options = []; });
       if (!s.careLog)                         s.careLog     = {};
       if (typeof s.showChanges !== 'boolean') s.showChanges = true;
       if (s.sync && !(typeof s.sync.u === 'string' && typeof s.sync.c === 'string')) delete s.sync;
@@ -856,7 +944,8 @@ function applyPresets(pl, days, loa, force) {
   if (!pl.autoFilled) pl.autoFilled = {};
   const today = toDateKey(new Date());
   days.forEach(day => {
-    if (!force && (pl.autoFilled[day.dateKey] || day.dateKey < today)) return;
+    if (day.dateKey < today) return;                       // the past is never re-filled
+    if (!force && pl.autoFilled[day.dateKey]) return;
     pl.autoFilled[day.dateKey] = 1;
     const off    = cycleOffset(std.start, day.dateKey);
     const hidden = new Set(((pl.dayOverrides[day.dateKey] || {}).hidden) || []);
@@ -873,8 +962,10 @@ function applyPresets(pl, days, loa, force) {
   for (const k in pl.autoFilled) if (k < old) delete pl.autoFilled[k];
 }
 
+// Clears and re-fills today and later only — shifts already worked stay
 function applyPresetsForce(pl, days, loa) {
-  const keys = new Set(days.map(d => d.dateKey));
+  const today = toDateKey(new Date());
+  const keys = new Set(days.map(d => d.dateKey).filter(k => k >= today));
   for (const k in pl.assignments) {
     if (keys.has(k.split('|')[0])) delete pl.assignments[k];
   }
@@ -1107,11 +1198,19 @@ function getOverrides(dateKey) {
   return ov;
 }
 
+// Who worked a past shift is a record — ask before taking it off the books
+function confirmDropWorkedShift(dateKey, shiftId, action) {
+  const who = getAssigned(dateKey, shiftId);
+  if (!who || dateKey >= toDateKey(new Date())) return true;
+  return confirm(`${action}\n\n${who} is down as having worked it on ${msgDate(dateKey)}, so this takes those hours off their record and the year-end report.`);
+}
+
 function hideShift(dateKey, shiftId) {
+  if (!confirmDropWorkedShift(dateKey, shiftId, 'Hide this shift?')) return;
   const ov = getOverrides(dateKey);
   if (!ov.hidden.includes(shiftId)) ov.hidden.push(shiftId);
   plan().dayOverrides[dateKey] = ov;
-  delete plan().assignments[aKey(dateKey, shiftId)];
+  // The person stays on the hidden shift, so "Put back" brings them back too
   save();
   rerenderAfterAssignChange(dateKey);
 }
@@ -1134,6 +1233,7 @@ function addExtraShift(dateKey, label, time) {
 }
 
 function removeExtraShift(dateKey, shiftId) {
+  if (!confirmDropWorkedShift(dateKey, shiftId, 'Remove this one-time shift?')) return;
   const ov = getOverrides(dateKey);
   ov.extra = ov.extra.filter(s => s.id !== shiftId);
   delete plan().assignments[aKey(dateKey, shiftId)];
@@ -1168,6 +1268,60 @@ function setExtraShiftTime(dateKey, shiftId, time) {
   rerenderAfterAssignChange(dateKey);
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// Past days stay as they were. Caregiving records are irreplaceable:
+// shift-template edits in Set-Up (times, days, adding or deleting a
+// shift type) apply from today on only. Any past day an edit would
+// change keeps its old shifts in pl.locked, so the hours someone
+// already worked — and the year-end report — never change after the fact.
+// ═══════════════════════════════════════════════════════════════════
+
+// Just what shift lookups need for one date (makeDay without the display text)
+function lightDay(pl, dateKey) {
+  const dow = new Date(dateKey + 'T12:00:00').getDay();
+  const pat = pl.pattern[dow] || { afternoonNeeded:true };
+  return { dateKey, dow, afternoonNeeded: pat.afternoonNeeded };
+}
+
+// A day's shifts from the current templates, before per-day changes
+function templateBase(pl, day) {
+  return pl.shiftDefs.filter(s => shiftAppliesTo(s, day.dow)).map(s => ({
+    id: s.id, icon: s.icon, label: s.label,
+    time: (s.dayTimes && s.dayTimes[day.dow]) || s.time,
+    hp: s.id === 'afternoon' && !day.afternoonNeeded,
+  }));
+}
+
+// What a shift edit could change about a day (names and icons may follow edits)
+function baseSig(list) { return JSON.stringify(list.map(b => [b.id, b.time, !!b.hp])); }
+
+// Run a template edit without touching past days that hold any records
+function keepPastAsIs(edit) {
+  const pl = plan();
+  if (!pl.locked) pl.locked = {};
+  const today = toDateKey(new Date());
+  const keys = new Set();
+  Object.keys(pl.assignments).forEach(k => keys.add(k.split('|')[0]));
+  Object.keys(state.careLog).forEach(k => keys.add(k.split('|')[0]));
+  const before = {};
+  keys.forEach(k => { if (k < today && !pl.locked[k]) before[k] = templateBase(pl, lightDay(pl, k)); });
+  edit();
+  for (const k in before) {
+    if (baseSig(templateBase(pl, lightDay(pl, k))) !== baseSig(before[k])) pl.locked[k] = before[k];
+  }
+}
+
+// A day's shifts before per-day changes: its locked copy if it has one,
+// otherwise the current templates. Names and icons follow the template
+// while it still exists.
+function baseShiftsFor(pl, day) {
+  return ((pl.locked && pl.locked[day.dateKey]) || templateBase(pl, day)).map(b => {
+    const d = pl.shiftDefs.find(x => x.id === b.id);
+    return { ...(d || {}), id: b.id, icon: d ? d.icon : b.icon, label: d ? d.label : b.label,
+             time: b.time, _hiddenByPattern: !!b.hp };
+  });
+}
+
 // Returns the effective shift list for a given day. Each shift's `time`
 // resolves in order: this exact day's override, then this weekday's
 // override (dayTimes), then the shift's own default.
@@ -1175,14 +1329,13 @@ function getShiftsForDay(day) {
   const ov     = getOverrides(day.dateKey);
   const hidden = new Set(ov.hidden || []);
   return [
-    ...plan().shiftDefs.filter(s => shiftAppliesTo(s, day.dow)).map(s => {
+    ...baseShiftsFor(plan(), day).map(s => {
       const overrideTime = ov.times[s.id];
       return {
         ...s,
-        time: overrideTime || (s.dayTimes && s.dayTimes[day.dow]) || s.time,
+        time: overrideTime || s.time,
         _timeOverridden: !!overrideTime,
         _isExtra: false,
-        _hiddenByPattern: s.id === 'afternoon' && !day.afternoonNeeded,
       };
     }),
     ...(ov.extra || []).map(s => ({ ...s, _isExtra:true, _hiddenByPattern:false, _timeOverridden:false })),
@@ -1290,7 +1443,7 @@ function renderShiftTemplateEditor() {
 }
 
 function updateShiftDef(idx, field, value) {
-  plan().shiftDefs[idx][field] = value;
+  keepPastAsIs(() => { plan().shiftDefs[idx][field] = value; });
   save();
   renderSchedule();
   renderText();
@@ -1306,8 +1459,10 @@ function toggleShiftDay(idx, dow, btn) {
   } else {
     days.push(dow);
   }
-  if (days.length === 7) delete s.days;
-  else s.days = days.sort();
+  keepPastAsIs(() => {
+    if (days.length === 7) delete s.days;
+    else s.days = days.sort();
+  });
   if (btn && btn.classList) btn.classList.toggle('on', shiftAppliesTo(s, dow));
   const sum = document.getElementById(`tplDaySum-${idx}`);
   if (sum) sum.textContent = dayTimesSummary(s);
@@ -1343,8 +1498,10 @@ function setShiftDayTime(idx, dow, value) {
   const s = plan().shiftDefs[idx];
   if (!s.dayTimes) s.dayTimes = {};
   const v = String(value).trim();
-  if (v && v !== s.time) s.dayTimes[dow] = v;
-  else delete s.dayTimes[dow];   // blank or the normal time = no special time
+  keepPastAsIs(() => {
+    if (v && v !== s.time) s.dayTimes[dow] = v;
+    else delete s.dayTimes[dow];   // blank or the normal time = no special time
+  });
   save();
   renderShiftTemplateEditor();
   renderSchedule();
@@ -1353,11 +1510,13 @@ function setShiftDayTime(idx, dow, value) {
 }
 
 function deleteShiftDef(idx) {
-  const id = plan().shiftDefs[idx].id;
-  if (!confirm(`Delete the "${plan().shiftDefs[idx].label}" shift from every day of "${plan().name}"?`)) return;
-  plan().shiftDefs.splice(idx, 1);
+  const def = plan().shiftDefs[idx];
+  if (!confirm(`Delete the "${def.label}" shift from today on?\n\nDays already past keep it, so hours already worked stay on record.`)) return;
+  const today = toDateKey(new Date());
+  keepPastAsIs(() => { plan().shiftDefs.splice(idx, 1); });
   for (const k in plan().assignments) {
-    if (k.split('|')[1] === id) delete plan().assignments[k];
+    const parts = k.split('|');
+    if (parts[1] === def.id && parts[0] >= today) delete plan().assignments[k];
   }
   save();
   renderShiftTemplateEditor();
@@ -1371,7 +1530,7 @@ function addShiftDef() {
   const label = document.getElementById('newShiftLabel').value.trim() || 'Custom';
   const time  = document.getElementById('newShiftTime').value.trim()  || '';
   const id    = 'shift-' + Date.now();
-  plan().shiftDefs.push({ id, icon, label, time, dayTimes:{} });
+  keepPastAsIs(() => { plan().shiftDefs.push({ id, icon, label, time, dayTimes:{} }); });
   save();
   renderShiftTemplateEditor();
   renderSchedule();
@@ -1388,7 +1547,7 @@ function confirmResetToPattern() {
     alert("You haven't saved a standard two weeks yet.\n\nOn the Schedule page, fill in two weeks the way they normally go, then tap \"Save these two weeks as my standard\" at the bottom.");
     return;
   }
-  if (!confirm(`Clear every shift in "${plan().name}" for these two weeks and re-fill it from your standard two weeks?\n\nAnything you changed by hand will be lost. The other schedule is not affected.`)) return;
+  if (!confirm(`Clear the shifts from today on in these two weeks and re-fill them from your standard two weeks?\n\nChanges you made by hand from today on will be replaced. Days already past are kept exactly as they are.`)) return;
   refreshDays();
   applyPresetsForce(plan(), DAYS, state.loa);
   save();
@@ -1472,13 +1631,15 @@ function addCaregiver() {
 }
 
 function removeCaregiver(name) {
-  if (!confirm(`Remove "${name}" from the caregiver list?\nTheir shifts in both schedules will be marked as needing someone.`)) return;
+  if (!confirm(`Remove "${name}" from the caregiver list?\nTheir shifts from today on will be marked as needing someone. Shifts they already worked stay on record for their hours and the year-end tax report.`)) return;
   state.caregivers = state.caregivers.filter(c => c !== name);
-  state.loa = state.loa.filter(l => l.name !== name);
-  delete state.rates[name];
+  // Keep past shifts, the pay rate and away dates: the year-end report
+  // needs the first two to total what they were paid, and all of it is
+  // their record. Only today-and-later shifts open up.
+  const today = toDateKey(new Date());
   for (const pk in state.plans) {
     const as = state.plans[pk].assignments;
-    for (const k in as) { if (as[k] === name) delete as[k]; }
+    for (const k in as) { if (as[k] === name && k.split('|')[0] >= today) delete as[k]; }
   }
   save();
   renderCaregivers();
@@ -1621,7 +1782,9 @@ function renderShiftRow(day, shift, dayIdx, ch) {
   const assigned = getAssigned(day.dateKey, shift.id);
   const conflict = assigned && isAway(assigned, day.dateKey);
   const cls      = assigned ? (conflict ? 'shift-conflict' : 'shift-covered') : 'shift-needed';
-  const opts     = ['', ...state.caregivers].map(c => {
+  // Someone no longer on the list stays visible on shifts they already worked
+  const names    = assigned && !state.caregivers.includes(assigned) ? [...state.caregivers, assigned] : state.caregivers;
+  const opts     = ['', ...names].map(c => {
     const away = c && isAway(c, day.dateKey);
     return `<option value="${esc(c)}" ${c===assigned?'selected':''} ${away?'disabled':''}>${c ? c + (away?' (away)':'') : '— Who can cover this? —'}</option>`;
   }).join('');
@@ -1984,13 +2147,24 @@ function computeHours() {
   return { per, skipped };
 }
 
+// Caregivers in list order, then anyone since removed from the list who
+// still has hours in this period (shifts they worked before leaving)
+function namesWithHours(per) {
+  const extra = Object.keys(per)
+    .filter(n => !state.caregivers.includes(n) && (per[n].sched || per[n].adj))
+    .sort();
+  return [...state.caregivers, ...extra];
+}
+
 function renderHours() {
+  renderExpenses();
+  renderYearReport();
   const listEl = document.getElementById('hoursList');
   if (!listEl) return;
   const { per, skipped } = computeHours();
   let grandH = 0, grandPay = 0;
   const noRate = [];
-  const rows = state.caregivers.map(n => {
+  const rows = namesWithHours(per).map(n => {
     const p = per[n];
     const total = p.sched + p.adj;
     const rate  = rateFor(n);
@@ -2055,7 +2229,7 @@ function renderHoursText(per) {
   if (!el) return;
   const lines = [`Caregiver hours — ${periodLabel()}`, ...planSubtitleLines(), ''];
   let grandH = 0, grandPay = 0;
-  state.caregivers.forEach(n => {
+  namesWithHours(per).forEach(n => {
     const p = per[n];
     const t = p.sched + p.adj;
     if (!t && !p.shifts.length) return;
@@ -2068,6 +2242,13 @@ function renderHoursText(per) {
     lines.push(line);
   });
   lines.push('', `Total: ${fmtH(grandH)} h${grandPay ? ` · Total pay: ${fmtMoney(grandPay)}` : ''}`);
+  const { startKey, endKey } = currentPeriodRange();
+  const exps = expensesBetween(startKey, endKey);
+  if (exps.length) {
+    lines.push('', 'Expenses to pay back:');
+    exps.forEach(e => lines.push(`${e.name}: ${fmtMoney(e.amount)} — ${e.note || 'expense'} (${msgDate(e.date)})`));
+    lines.push(`Expenses total: ${fmtMoney(exps.reduce((t, e) => t + e.amount, 0))}`);
+  }
   el.textContent = lines.join('\n');
 }
 
@@ -2096,6 +2277,419 @@ function updateRate(name, val) {
   save();
   renderRates();
   renderHours();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Expenses paid back (Hours tab) — money a caregiver spent for Carolyn
+// and was reimbursed. Kept apart from pay because reimbursed expenses
+// usually aren't wages. Each is dated, so it lands in its pay period
+// and in the year-end report. state.expenses = [{id,name,date,amount,note}]
+// ═══════════════════════════════════════════════════════════════════
+
+function newExpenseId() {
+  return 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function expensesBetween(startKey, endKey) {
+  return state.expenses
+    .filter(e => e.date >= startKey && e.date <= endKey)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+let expDatePeriod = null;   // the period the date box was last defaulted for
+
+function renderExpenses() {
+  const listEl = document.getElementById('expenseList');
+  if (!listEl) return;
+  const { startKey, endKey } = currentPeriodRange();
+
+  const pick = document.getElementById('expName');
+  if (pick) {
+    const cur = pick.value;
+    pick.innerHTML = '<option value="">— who spent it —</option>' + state.caregivers
+      .map(n => `<option value="${esc(n)}" ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  }
+  // Date starts as today — or the first day of the two weeks on screen,
+  // when looking at a different pay period
+  const dateEl = document.getElementById('expDate');
+  if (dateEl && (expDatePeriod !== state.startDate || !dateEl.value)) {
+    const today = toDateKey(new Date());
+    dateEl.value = today >= startKey && today <= endKey ? today : startKey;
+    expDatePeriod = state.startDate;
+  }
+
+  const items = expensesBetween(startKey, endKey);
+  if (!items.length) {
+    listEl.innerHTML = '<div class="loa-empty">No expenses in these two weeks.</div>';
+    return;
+  }
+  const total = items.reduce((t, e) => t + e.amount, 0);
+  listEl.innerHTML = items.map(e => `
+    <div class="exp-row">
+      <div class="exp-main">
+        <div class="exp-what">${esc(e.name)} — ${esc(e.note || 'Expense')}</div>
+        <div class="exp-meta">${esc(msgDate(e.date))}</div>
+      </div>
+      <span class="exp-amt">${fmtMoney(e.amount)}</span>
+      <button class="loa-del" onclick="removeExpense('${esc(e.id)}')" title="Delete this expense" aria-label="Delete this expense">×</button>
+    </div>`).join('') +
+    `<div class="hours-grand">These two weeks: <b>${fmtMoney(total)}</b></div>`;
+}
+
+let expMsgTimer = null;
+function showExpMsg(text, ok) {
+  const el = document.getElementById('expMsg');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'exp-msg ' + (ok ? 'ok' : 'bad');
+  if (expMsgTimer) clearTimeout(expMsgTimer);
+  expMsgTimer = setTimeout(() => { el.textContent = ''; }, ok ? 6000 : 4000);
+}
+
+function addExpense() {
+  const val    = id => { const el = document.getElementById(id); return el ? String(el.value || '') : ''; };
+  const name   = val('expName');
+  const date   = val('expDate');
+  const amount = Math.round(parseFloat(val('expAmount')) * 100) / 100;
+  const note   = val('expNote').trim();
+  if (!name)                             return showExpMsg('Pick who spent the money.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return showExpMsg('Pick the date it was spent.');
+  if (!(amount > 0))                     return showExpMsg('Type the amount, like 24.50');
+  state.expenses.push({ id: newExpenseId(), name, date, amount, note });
+  ['expAmount', 'expNote'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  save();
+  renderHours();
+  const { startKey, endKey } = currentPeriodRange();
+  showExpMsg(date >= startKey && date <= endKey
+    ? `✓ Added ${fmtMoney(amount)} for ${name}`
+    : `✓ Added — it's dated ${msgDate(date)}, so it shows in that pay period and in the year-end report.`, true);
+}
+
+function removeExpense(id) {
+  const e = state.expenses.find(x => x.id === id);
+  if (!e) return;
+  if (!confirm(`Delete this expense?\n${e.name} — ${e.note || 'expense'} — ${fmtMoney(e.amount)} (${msgDate(e.date)})`)) return;
+  state.expenses = state.expenses.filter(x => x.id !== id);
+  save();
+  renderHours();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Year-end report (Hours tab) — each caregiver's hours, pay and paid-back
+// expenses for one calendar year, for taxes. The current year runs Jan 1
+// through today (year to date), so shifts still scheduled ahead don't
+// count. A shift counts on the day it starts; hour adjustments, which are
+// saved per pay period, count in the month their pay period starts.
+// ═══════════════════════════════════════════════════════════════════
+
+let reportYear = 0;   // 0 until chosen → the current year
+let reportWho  = '';  // '' = everyone
+
+const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTHS_LONG  = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const REPORT_FOOTNOTE = 'Figured from the care schedule: hours come from each shift\'s start and end times, and pay is hours × each caregiver\'s current hourly rate. Hour adjustments count in the month their pay period starts.';
+
+// This year back to the earliest year with any shifts, adjustments or expenses
+function reportYears() {
+  const cur = new Date().getFullYear();
+  let min = cur;
+  const seen = k => { const y = parseInt(String(k).slice(0, 4), 10); if (y >= 2000 && y < min) min = y; };
+  Object.keys(plan().assignments).forEach(seen);
+  Object.keys(state.hoursAdj).forEach(seen);
+  state.expenses.forEach(e => seen(e.date));
+  const years = [];
+  for (let y = cur; y >= min; y--) years.push(y);
+  return years;
+}
+
+function computeYearReport(year) {
+  const todayKey = toDateKey(new Date());
+  const startKey = `${year}-01-01`;
+  const ytd      = todayKey <= `${year}-12-31`;
+  const endKey   = ytd ? todayKey : `${year}-12-31`;
+  const month    = k => parseInt(k.slice(5, 7), 10) - 1;
+  const per = {}, skipped = [];
+  const get = n => per[n] || (per[n] = {
+    hours:0, shifts:0, adjH:0, pay:0, exp:0, expenses:[], lines:[],
+    months: MONTHS_SHORT.map(() => ({ h:0, shifts:0, pay:0, exp:0 })),
+  });
+
+  for (let k = startKey; k <= endKey; k = addDaysToKey(k, 1)) {
+    // lightDay, not makeDay: this runs for every day of the year on each
+    // re-render, and makeDay's display strings are the slow part
+    careShiftsFor(lightDay(plan(), k)).forEach(s => {
+      const who = getAssigned(k, s.id);
+      if (!who) return;
+      const h = shiftHours(s.time);
+      if (h == null) { skipped.push({ date:k, label:s.label, time:s.time, who }); return; }
+      const p = get(who), rate = rateFor(who), mo = p.months[month(k)];
+      p.hours += h; p.shifts++; p.pay += h * rate;
+      mo.h    += h; mo.shifts++; mo.pay += h * rate;
+      p.lines.push({ date:k, type:'Shift', what:`${s.label} ${s.time}`, h, rate, amount: h * rate });
+    });
+  }
+
+  const fmtShort = k => new Date(k + 'T12:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' });
+  for (const key in state.hoursAdj) {
+    const parts  = key.split('|');            // startDate|plan|name
+    const pStart = parts[0], name = parts.slice(2).join('|');
+    const a      = state.hoursAdj[key];
+    if (parts[1] !== state.activePlan || pStart < startKey || pStart > endKey || !a || !a.h) continue;
+    const p = get(name), rate = rateFor(name), mo = p.months[month(pStart)];
+    p.hours += a.h; p.adjH += a.h; p.pay += a.h * rate;
+    mo.h    += a.h; mo.pay += a.h * rate;
+    p.lines.push({ date:pStart, type:'Adjustment',
+      what:`Hours adjustment, pay period ${fmtShort(pStart)} – ${fmtShort(addDaysToKey(pStart, 13))}${a.note ? ' — ' + a.note : ''}`,
+      h:a.h, rate, amount: a.h * rate });
+  }
+
+  expensesBetween(startKey, endKey).forEach(e => {
+    const p = get(e.name);
+    p.exp += e.amount;
+    p.months[month(e.date)].exp += e.amount;
+    p.expenses.push(e);
+    p.lines.push({ date:e.date, type:'Expense', what:e.note || 'Expense', h:null, rate:null, amount:e.amount });
+  });
+
+  // List order first, then anyone since removed from the list
+  const names = [...state.caregivers.filter(n => per[n]),
+                 ...Object.keys(per).filter(n => !state.caregivers.includes(n)).sort()];
+  const tot = { hours:0, shifts:0, pay:0, exp:0 };
+  names.forEach(n => {
+    const p = per[n];
+    p.lines.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    tot.hours += p.hours; tot.shifts += p.shifts; tot.pay += p.pay; tot.exp += p.exp;
+  });
+  const rangeLabel = `${fmtShort(startKey)} – ${fmtShort(endKey)}, ${year}${ytd ? ' (year to date)' : ''}`;
+  return { year, startKey, endKey, ytd, lastMonth: month(endKey), rangeLabel, names, per, tot, skipped };
+}
+
+// Q1…Q4 sums of one caregiver's months, through the last month in the report
+function quarterTotals(p, lastMonth) {
+  const qs = [];
+  for (let q = 0; q <= Math.floor(lastMonth / 3); q++) {
+    const t = { label:`Q${q + 1} (${MONTHS_SHORT[q * 3]}–${MONTHS_SHORT[q * 3 + 2]})`, h:0, shifts:0, pay:0, exp:0 };
+    p.months.slice(q * 3, q * 3 + 3).forEach(m => { t.h += m.h; t.shifts += m.shifts; t.pay += m.pay; t.exp += m.exp; });
+    qs.push(t);
+  }
+  return qs;
+}
+
+function skippedText(s) {
+  return `${msgDate(s.date)}: ${s.label}${s.time ? ' (' + s.time + ')' : ''} — ${s.who}`;
+}
+
+function setReportYear(v) { reportYear = parseInt(v, 10) || 0; renderYearReport(); }
+function setReportWho(v)  { reportWho = v || ''; renderYearReport(); }
+
+function renderYearReport() {
+  const body = document.getElementById('reportBody');
+  if (!body) return;
+  const years = reportYears();
+  if (!years.includes(reportYear)) reportYear = years[0];
+  const ySel = document.getElementById('reportYear');
+  if (ySel) {
+    ySel.innerHTML = years.map(y => `<option value="${y}" ${y === reportYear ? 'selected' : ''}>${y} — ${y === years[0] ? 'year to date' : 'full year'}</option>`).join('');
+    if (ySel.style) ySel.style.display = years.length > 1 ? '' : 'none';
+  }
+
+  const r = computeYearReport(reportYear);
+  const rows = r.names.map(n => {
+    const p = r.per[n], rate = rateFor(n);
+    const parts = [`${p.shifts} shift${p.shifts === 1 ? '' : 's'}`];
+    parts.push(rate ? `${fmtMoney(p.pay)} pay at ${fmtMoney(rate)}/h` : 'no pay rate set');
+    if (p.exp) parts.push(`${fmtMoney(p.exp)} expenses`);
+    if (!state.caregivers.includes(n)) parts.push('no longer on the list');
+    const qRows = quarterTotals(p, r.lastMonth).map(q =>
+      `<div class="report-q">${q.label}: <b>${fmtH(q.h)} h</b>${q.pay ? ' · ' + fmtMoney(q.pay) : ''}${q.exp ? ' · ' + fmtMoney(q.exp) + ' expenses' : ''}</div>`).join('');
+    return `
+      <div class="hours-row">
+        <div class="hours-top">
+          <span class="hours-name">${esc(n)}</span>
+          <span>
+            <span class="hours-total">${fmtH(p.hours)} h</span>
+            ${p.pay + p.exp ? `<span class="hours-pay">${fmtMoney(p.pay + p.exp)} paid</span>` : ''}
+          </span>
+        </div>
+        <div class="hours-sub">${parts.map(esc).join(' · ')}</div>
+        <details class="hours-shifts"><summary>By quarter ▾</summary>${qRows}</details>
+      </div>`;
+  }).join('');
+
+  const notes = [];
+  if (r.skipped.length) notes.push('⚠ Not counted (shift time unclear): ' + r.skipped.map(skippedText).join(' · '));
+  const noRate = r.names.filter(n => r.per[n].hours > 0 && !rateFor(n));
+  if (noRate.length) notes.push('No pay rate set for: ' + noRate.join(', ') + ' — add rates in Set-Up.');
+
+  body.innerHTML = `<div class="report-range">${esc(r.rangeLabel)}</div>` + (r.names.length
+    ? rows + `<div class="hours-grand">Everyone together: <b>${fmtH(r.tot.hours)} h · ${fmtMoney(r.tot.pay + r.tot.exp)} paid</b></div>`
+    : `<div class="loa-empty">No shifts or expenses in ${r.year} yet.</div>`) +
+    notes.map(t => `<div class="hours-skip">${esc(t)}</div>`).join('');
+
+  if (!r.names.includes(reportWho)) reportWho = '';
+  const wSel = document.getElementById('reportWho');
+  if (wSel) {
+    wSel.innerHTML = `<option value="">Everyone${r.names.length > 1 ? ' (a page each)' : ''}</option>` +
+      r.names.map(n => `<option value="${esc(n)}" ${n === reportWho ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  }
+  const out = document.getElementById('textOutReport');
+  if (out) out.textContent = buildYearReportText(r, reportWho);
+}
+
+function buildYearReportText(r, who) {
+  const names = who ? [who] : r.names;
+  const L = [`Caregiver year-end report — ${r.year}`, r.rangeLabel, 'Care for Carolyn', ''];
+  if (!names.length) { L.push(`No shifts or expenses in ${r.year} yet.`); return L.join('\n'); }
+  names.forEach(n => {
+    const p = r.per[n], rate = rateFor(n), ne = p.expenses.length;
+    L.push(n.toUpperCase());
+    L.push(`Hours worked: ${fmtH(p.hours)} h (${p.shifts} shift${p.shifts === 1 ? '' : 's'}` +
+      `${p.adjH ? `, includes ${p.adjH > 0 ? '+' : ''}${fmtH(p.adjH)} h of adjustments` : ''})`);
+    L.push(rate ? `Pay: ${fmtH(p.hours)} h × ${fmtMoney(rate)}/h = ${fmtMoney(p.pay)}` : 'Pay: no pay rate set');
+    L.push(`Expenses paid back: ${fmtMoney(p.exp)}${ne ? ` (${ne} item${ne === 1 ? '' : 's'})` : ''}`);
+    L.push(`Total paid: ${fmtMoney(p.pay + p.exp)}`);
+    L.push('By quarter:');
+    quarterTotals(p, r.lastMonth).forEach(q =>
+      L.push(`  ${q.label}: ${fmtH(q.h)} h · ${fmtMoney(q.pay)} pay${q.exp ? ` · ${fmtMoney(q.exp)} expenses` : ''}`));
+    if (ne) {
+      L.push('Expenses:');
+      p.expenses.forEach(e => L.push(`  ${msgDate(e.date)} — ${e.note || 'expense'} — ${fmtMoney(e.amount)}`));
+    }
+    L.push('');
+  });
+  if (!who && names.length > 1) {
+    L.push('EVERYONE TOGETHER',
+      `Hours worked: ${fmtH(r.tot.hours)} h (${r.tot.shifts} shifts)`,
+      `Pay: ${fmtMoney(r.tot.pay)}`,
+      `Expenses paid back: ${fmtMoney(r.tot.exp)}`,
+      `Total paid: ${fmtMoney(r.tot.pay + r.tot.exp)}`, '');
+  }
+  const skipped = who ? r.skipped.filter(s => s.who === who) : r.skipped;
+  if (skipped.length) L.push('Not counted — shift time unclear:', ...skipped.map(s => '  ' + skippedText(s)), '');
+  L.push(REPORT_FOOTNOTE);
+  return L.join('\n');
+}
+
+function buildYearReportPrintHtml(r, who) {
+  const printed = new Date().toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' });
+  const head = title => `<h1>${esc(title)}</h1><div class="pr-sub">Care for Carolyn · ${esc(r.rangeLabel)} · printed ${esc(printed)}</div>`;
+  const note = extra => `<div class="pr-note">${extra ? esc(extra) + '<br>' : ''}${esc(REPORT_FOOTNOTE)}</div>`;
+  const m = fmtMoney;
+  const names = who ? [who] : r.names;
+  const pages = [];
+
+  if (!who && names.length > 1) {
+    pages.push(`<section class="pr-page">${head(`Caregiver year-end summary — ${r.year}`)}
+      <table>
+        <tr><th>Caregiver</th><th class="num">Shifts</th><th class="num">Hours</th><th class="num">Rate</th><th class="num">Pay</th><th class="num">Expenses</th><th class="num">Total paid</th></tr>
+        ${names.map(n => { const p = r.per[n], rate = rateFor(n); return `
+        <tr><td>${esc(n)}</td><td class="num">${p.shifts}</td><td class="num">${fmtH(p.hours)}</td><td class="num">${rate ? m(rate) : '—'}</td>
+            <td class="num">${m(p.pay)}</td><td class="num">${m(p.exp)}</td><td class="num">${m(p.pay + p.exp)}</td></tr>`; }).join('')}
+        <tr class="pr-tot"><td>Everyone</td><td class="num">${r.tot.shifts}</td><td class="num">${fmtH(r.tot.hours)}</td><td></td>
+            <td class="num">${m(r.tot.pay)}</td><td class="num">${m(r.tot.exp)}</td><td class="num">${m(r.tot.pay + r.tot.exp)}</td></tr>
+      </table>
+      ${note('Each caregiver\'s own statement follows on the next pages.')}
+    </section>`);
+  }
+
+  names.forEach(n => {
+    const p = r.per[n], rate = rateFor(n);
+    const monthRows = [];
+    const qs = quarterTotals(p, r.lastMonth);
+    for (let i = 0; i <= r.lastMonth; i++) {
+      const mo = p.months[i];
+      monthRows.push(`<tr><td>${MONTHS_LONG[i]}</td><td class="num">${mo.shifts}</td><td class="num">${fmtH(mo.h)}</td><td class="num">${m(mo.pay)}</td><td class="num">${m(mo.exp)}</td></tr>`);
+      if (i % 3 === 2 || i === r.lastMonth) {
+        const q = qs[Math.floor(i / 3)];
+        monthRows.push(`<tr class="pr-q"><td>${q.label} total</td><td class="num">${q.shifts}</td><td class="num">${fmtH(q.h)}</td><td class="num">${m(q.pay)}</td><td class="num">${m(q.exp)}</td></tr>`);
+      }
+    }
+    const skipped = r.skipped.filter(s => s.who === n);
+    pages.push(`<section class="pr-page">${head(`Caregiver year-end statement — ${r.year}`)}
+      <h2>${esc(n)}</h2>
+      <table>
+        <tr><td>Hours worked</td><td class="num">${fmtH(p.hours)} h</td></tr>
+        <tr><td>Shifts</td><td class="num">${p.shifts}</td></tr>
+        ${p.adjH ? `<tr><td>Hour adjustments (included above)</td><td class="num">${p.adjH > 0 ? '+' : ''}${fmtH(p.adjH)} h</td></tr>` : ''}
+        <tr><td>Hourly rate</td><td class="num">${rate ? m(rate) : 'not set'}</td></tr>
+        <tr><td>Pay (hours × rate)</td><td class="num">${m(p.pay)}</td></tr>
+        <tr><td>Expenses paid back</td><td class="num">${m(p.exp)}</td></tr>
+        <tr class="pr-tot"><td>Total paid</td><td class="num">${m(p.pay + p.exp)}</td></tr>
+      </table>
+      <h2>By month</h2>
+      <table>
+        <tr><th>Month</th><th class="num">Shifts</th><th class="num">Hours</th><th class="num">Pay</th><th class="num">Expenses</th></tr>
+        ${monthRows.join('')}
+        <tr class="pr-tot"><td>${r.ytd ? 'Year to date' : 'Year'} total</td><td class="num">${p.shifts}</td><td class="num">${fmtH(p.hours)}</td><td class="num">${m(p.pay)}</td><td class="num">${m(p.exp)}</td></tr>
+      </table>
+      ${p.expenses.length ? `
+      <h2>Expenses paid back</h2>
+      <table>
+        <tr><th>Date</th><th>What for</th><th class="num">Amount</th></tr>
+        ${p.expenses.map(e => `<tr><td>${esc(msgDate(e.date))}</td><td>${esc(e.note || 'Expense')}</td><td class="num">${m(e.amount)}</td></tr>`).join('')}
+        <tr class="pr-tot"><td colspan="2">Total</td><td class="num">${m(p.exp)}</td></tr>
+      </table>` : ''}
+      ${note(skipped.length ? 'Not counted — shift time unclear: ' + skipped.map(skippedText).join('; ') : '')}
+    </section>`);
+  });
+  return pages.join('');
+}
+
+function flashConfirm(id, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg;
+  setTimeout(() => { el.textContent = ''; }, 5000);
+}
+
+function printYearReport() {
+  const r  = computeYearReport(reportYear);
+  const el = document.getElementById('printReport');
+  if (!r.names.length) return flashConfirm('reportFileConfirm', `Nothing to print — no shifts or expenses in ${r.year} yet.`);
+  if (!el || typeof window === 'undefined' || !window.print) return;
+  el.innerHTML = buildYearReportPrintHtml(r, reportWho);
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
+// One spreadsheet cell. Text that starts like a formula gets a leading
+// apostrophe so a spreadsheet shows it instead of running it.
+function csvCell(v) {
+  if (typeof v === 'number') return String(v);
+  let s = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function buildYearCsv(r, who) {
+  const round2 = x => Math.round(x * 100) / 100;
+  const rows = [['Date', 'Caregiver', 'Type', 'Description', 'Hours', 'Hourly rate', 'Amount']];
+  (who ? [who] : r.names).forEach(n => r.per[n].lines.forEach(l =>
+    rows.push([l.date, n, l.type, l.what, l.h == null ? '' : round2(l.h), l.rate || '', round2(l.amount)])));
+  return '﻿' + rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+function downloadFile(text, type, filename) {
+  const blob = new Blob([text], { type });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function downloadYearCsv() {
+  const r = computeYearReport(reportYear);
+  if (!r.names.length) return flashConfirm('reportFileConfirm', `Nothing to download — no shifts or expenses in ${r.year} yet.`);
+  const who = reportWho ? '-' + reportWho.replace(/[^A-Za-z0-9]+/g, '-') : '';
+  downloadFile(buildYearCsv(r, reportWho), 'text/csv;charset=utf-8',
+    `carolyn-care-${r.year}${r.ytd ? '-to-date' : ''}${who}.csv`);
+  flashConfirm('reportFileConfirm', '✓ Downloaded — it opens in Numbers, Excel or Google Sheets.');
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2178,9 +2772,9 @@ function renderCareLog() {
 
   const shiftCards = shifts.map(s => {
     const who = getAssigned(day.dateKey, s.id);
-    const rows = state.careFields.map(f => `
+    const rows = careFieldsFor(day.dateKey, s.id).map(f => `
       <div class="care-field-row ${f.type === 'text' ? 'care-field-block' : ''}">
-        <span class="care-field-label">${esc(f.label)}${f.type === 'scale' ? ' <span class="care-hint">1 = poor · 10 = great</span>' : ''}</span>
+        <span class="care-field-label">${esc(f.label)}${f.type === 'scale' ? ' <span class="care-hint">1 = poor · 10 = great</span>' : ''}${state.careFields.includes(f) ? '' : ' <span class="care-hint">(no longer on the checklist)</span>'}</span>
         <span class="care-field-ctl">${careControlHtml(day, s, f)}</span>
       </div>`).join('');
     return `
@@ -2248,7 +2842,7 @@ function buildCareDayText() {
   const blocks = [];
   careShiftsFor(day).forEach(s => {
     const lines = [];
-    state.careFields.forEach(f => {
+    careFieldsFor(day.dateKey, s.id).forEach(f => {
       const v = state.careLog[ck(day.dateKey, s.id, f.id)];
       if (v) lines.push(`  • ${f.label}: ${careValueText(f, v)}`);
     });
@@ -2882,7 +3476,14 @@ function renderCareFieldsEditor() {
       </select>
       <input id="newCareExtra" style="display:none;flex:1;min-width:140px;">
       <button class="btn btn-sm" onclick="addCareField()">Add</button>
-    </div>`;
+    </div>
+    ${state.retiredCareFields.length ? `
+    <div class="card-help" style="margin:16px 0 2px;">Taken off the checklist — everything already recorded for these is kept:</div>
+    ${state.retiredCareFields.map(f => `
+      <div class="care-tpl-row">
+        <span class="care-field-label" style="color:var(--muted);">${esc(f.label)}</span>
+        <button class="shift-restore-btn" onclick="restoreCareField('${esc(f.id)}')">Put back</button>
+      </div>`).join('')}` : ''}`;
 }
 
 function onNewCareTypeChange() {
@@ -2925,16 +3526,31 @@ function updateCareFieldLabel(idx, value) {
   renderCareLog();
 }
 
+// Taking a check off the checklist never deletes what was recorded: the
+// check moves to retiredCareFields and its answers keep showing on the
+// days they were filled in.
 function deleteCareField(idx) {
   const f = state.careFields[idx];
-  if (!confirm(`Remove "${f.label}" from the checklist?\n\nAnswers already recorded for it will be deleted too.`)) return;
+  if (!confirm(`Take "${f.label}" off the checklist?\n\nAnswers already recorded for it are kept and still show on the days they were filled in. You can put it back any time.`)) return;
   state.careFields.splice(idx, 1);
-  for (const k in state.careLog) {
-    if (k.split('|')[2] === f.id) delete state.careLog[k];
-  }
+  state.retiredCareFields.push(f);
   save();
   renderCareFieldsEditor();
   renderCareLog();
+}
+
+function restoreCareField(id) {
+  const i = state.retiredCareFields.findIndex(f => f.id === id);
+  if (i < 0) return;
+  state.careFields.push(state.retiredCareFields.splice(i, 1)[0]);
+  save();
+  renderCareFieldsEditor();
+  renderCareLog();
+}
+
+// The checklist, plus any check since taken off it that has an answer for this shift
+function careFieldsFor(dateKey, shiftId) {
+  return state.careFields.concat(state.retiredCareFields.filter(f => state.careLog[ck(dateKey, shiftId, f.id)]));
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -3020,15 +3636,7 @@ function downloadIcs() {
     setTimeout(() => { if (conf) conf.textContent = ''; }, 4000);
     return;
   }
-  const blob = new Blob([ics], { type:'text/calendar;charset=utf-8' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url;
-  a.download = `carolyn-schedule-${state.startDate}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadFile(ics, 'text/calendar;charset=utf-8', `carolyn-schedule-${state.startDate}.ics`);
   if (conf) {
     conf.textContent = '✓ Downloaded! Open the file and tap "Add All" to put it on the calendar.';
     setTimeout(() => { conf.textContent = ''; }, 6000);
@@ -3118,7 +3726,7 @@ function buildHoursSharePayload() {
   const { per } = computeHours();
   const rows = [];
   let gh = 0, gp = 0;
-  state.caregivers.forEach(n => {
+  namesWithHours(per).forEach(n => {
     const p = per[n];
     const t = p.sched + p.adj;
     if (!t && !p.shifts.length) return;
@@ -3512,6 +4120,9 @@ function mergeCurrentPeriodInto(backupState, liveState) {
 
   Object.keys(merged.careLog).forEach(k => { if (inPeriod(k)) delete merged.careLog[k]; });
   Object.keys(liveState.careLog || {}).forEach(k => { if (inPeriod(k)) merged.careLog[k] = liveState.careLog[k]; });
+
+  merged.expenses = (merged.expenses || []).filter(e => !inPeriod(e.date))
+    .concat((liveState.expenses || []).filter(e => inPeriod(e.date)));
 
   return merged;
 }
@@ -4147,6 +4758,10 @@ if (!tryRenderBackupImport() && !tryRenderSharedView() && !tryRenderCaregiverVie
   refreshDays();
   selectedDayIdx = defaultSelectedDay();
   renderAll();
+
+  // Ask the browser not to clear this app's saved data when the device
+  // runs low on space — it's the only copy unless sync is on.
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch(_) {}
 
   const newNameEl = document.getElementById('newName');
   if (newNameEl && newNameEl.addEventListener) {
